@@ -1,0 +1,65 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ink: #101c2c;
+  --color-fjord: #1b4d6b;
+  --color-fjord-soft: #2f6f93;
+  --color-ice: #eaf1f5;
+  --color-paper: #f7f8f7;
+  --color-line: #dde5ea;
+  --color-birch: #e8b44a;
+  --color-moss: #2f7d5c;
+  --color-clay: #b4553f;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 0, "WONK" 0;
+  letter-spacing: -0.01em;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.campus-helsinki { --campus: #1b4d6b; }
+.campus-tampere { --campus: #2f7d5c; }
+.campus-turku { --campus: #8a5a2b; }
+.campus-aalto { --campus: #6b4f8a; }
+.campus-jyvaskyla { --campus: #2b6f7a; }
+.campus-oulu { --campus: #8a3d4b; }
+.campus-lappeenranta { --campus: #4f7a2b; }
+.campus-vaasa { --campus: #8a742b; }
+.campus-joensuu { --campus: #3d5a8a; }
+.campus-rovaniemi { --campus: #7a3d6b; }
+
+.campus-chip {
+  --campus: var(--campus, #475569);
+  border-color: color-mix(in srgb, var(--campus) 30%, transparent);
+  color: var(--campus);
+  background: color-mix(in srgb, var(--campus) 8%, white);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-fjord);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

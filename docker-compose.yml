@@ -1,0 +1,342 @@
+name: campusreserve
+
+# Six physically separate PostgreSQL instances + one shared identity database.
+#   Helsinki Primary <-- WAL --> Helsinki Replica
+#   Tampere  Primary <-- WAL --> Tampere  Replica
+#   Turku    Primary <-- WAL --> Turku    Replica
+# Asynchronous streaming replication. Each instance has its own data volume.
+
+x-campus-primary: &campus-primary
+  image: postgres:16-bookworm
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    APP_DB_USER: ${APP_DB_USER}
+    APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+  command: >
+    postgres
+    -c config_file=/etc/postgresql/campus/postgresql.conf
+    -c hba_file=/etc/postgresql/campus/pg_hba.conf
+  networks: [campusreserve]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER} -d postgres"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+x-campus-replica: &campus-replica
+  image: postgres:16-bookworm
+  restart: unless-stopped
+  env_file: .env
+  entrypoint: ["/usr/local/bin/replica-entrypoint.sh"]
+  networks: [campusreserve]
+  healthcheck:
+    test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER} -d postgres"]
+    interval: 5s
+    timeout: 3s
+    retries: 20
+
+services:
+  # ---------------- Helsinki ----------------
+  helsinki-primary:
+    <<: *campus-primary
+    container_name: db-helsinki-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_helsinki
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - helsinki_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5541:5432"]
+
+  helsinki-replica:
+    <<: *campus-replica
+    container_name: db-helsinki-replica
+    depends_on:
+      helsinki-primary:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      PRIMARY_HOST: helsinki-primary
+      PRIMARY_PORT: 5432
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - helsinki_replica_data:/var/lib/postgresql/data
+      - ./database/replication/replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+      - ./database/replication/replica/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/campus/postgresql.conf
+    ports: ["5542:5432"]
+
+  # ---------------- Tampere ----------------
+  tampere-primary:
+    <<: *campus-primary
+    container_name: db-tampere-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_tampere
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - tampere_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5543:5432"]
+
+  tampere-replica:
+    <<: *campus-replica
+    container_name: db-tampere-replica
+    depends_on:
+      tampere-primary:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      PRIMARY_HOST: tampere-primary
+      PRIMARY_PORT: 5432
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - tampere_replica_data:/var/lib/postgresql/data
+      - ./database/replication/replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+      - ./database/replication/replica/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/campus/postgresql.conf
+    ports: ["5544:5432"]
+
+  # ---------------- Turku ----------------
+  turku-primary:
+    <<: *campus-primary
+    container_name: db-turku-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_turku
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - turku_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5545:5432"]
+
+  turku-replica:
+    <<: *campus-replica
+    container_name: db-turku-replica
+    depends_on:
+      turku-primary:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      PRIMARY_HOST: turku-primary
+      PRIMARY_PORT: 5432
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - turku_replica_data:/var/lib/postgresql/data
+      - ./database/replication/replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
+      - ./database/replication/replica/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+    command: >
+      postgres
+      -c config_file=/etc/postgresql/campus/postgresql.conf
+    ports: ["5546:5432"]
+
+  # ---------------- Standalone campuses (primary only) ----------------
+  # Aalto, Jyväskylä, Oulu, LUT, Vaasa, UEF and Lapland UAS each own their
+  # own database. They are standalone primaries to keep the stack light.
+  aalto-primary:
+    <<: *campus-primary
+    container_name: db-aalto-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_aalto
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - aalto_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5547:5432"]
+
+  jyvaskyla-primary:
+    <<: *campus-primary
+    container_name: db-jyvaskyla-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_jyvaskyla
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - jyvaskyla_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5549:5432"]
+
+  oulu-primary:
+    <<: *campus-primary
+    container_name: db-oulu-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_oulu
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - oulu_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5551:5432"]
+
+  lappeenranta-primary:
+    <<: *campus-primary
+    container_name: db-lappeenranta-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_lappeenranta
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - lappeenranta_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5553:5432"]
+
+  vaasa-primary:
+    <<: *campus-primary
+    container_name: db-vaasa-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_vaasa
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - vaasa_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5555:5432"]
+
+  joensuu-primary:
+    <<: *campus-primary
+    container_name: db-joensuu-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_joensuu
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - joensuu_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5557:5432"]
+
+  rovaniemi-primary:
+    <<: *campus-primary
+    container_name: db-rovaniemi-primary
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: campus_rovaniemi
+      REPLICATION_USER: ${REPLICATION_USER}
+      REPLICATION_PASSWORD: ${REPLICATION_PASSWORD}
+    volumes:
+      - rovaniemi_primary_data:/var/lib/postgresql/data
+      - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
+      - ./database/replication/primary/pg_hba.conf:/etc/postgresql/campus/pg_hba.conf:ro
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    ports: ["5559:5432"]
+
+  # ---------------- Shared identity database (separate from the six campus instances) ----------------
+  auth-db:
+    image: postgres:16-bookworm
+    container_name: db-shared-auth
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      POSTGRES_USER: ${POSTGRES_SUPERUSER}
+      POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
+      POSTGRES_DB: ${AUTH_DB_NAME}
+    volumes:
+      - auth_data:/var/lib/postgresql/data
+      - ./database/shared-auth:/docker-entrypoint-initdb.d:ro
+    ports: ["5540:5432"]
+    networks: [campusreserve]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPERUSER} -d ${AUTH_DB_NAME}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # ---------------- Application ----------------
+  backend:
+    build: ./backend
+    container_name: campusreserve-backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DB_HOST: helsinki-primary
+      AUTH_DB_HOST: auth-db
+      DB_PORT_OVERRIDE: 5432
+    depends_on:
+      auth-db:
+        condition: service_healthy
+    ports: ["8100:8000"]
+    networks: [campusreserve]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/system/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  frontend:
+    build: ./frontend
+    container_name: campusreserve-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports: ["8080:80"]
+    networks: [campusreserve]
+
+volumes:
+  helsinki_primary_data:
+  helsinki_replica_data:
+  tampere_primary_data:
+  tampere_replica_data:
+  turku_primary_data:
+  turku_replica_data:
+  aalto_primary_data:
+  jyvaskyla_primary_data:
+  oulu_primary_data:
+  lappeenranta_primary_data:
+  vaasa_primary_data:
+  joensuu_primary_data:
+  rovaniemi_primary_data:
+  auth_data:
+
+networks:
+  campusreserve:
+    driver: bridge
