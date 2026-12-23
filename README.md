@@ -1,69 +1,250 @@
-# CampusReserve
+# CampusReserve - A distributed multi-campus room booking system
 
-Distributed university resource booking platform - React + FastAPI + PostgreSQL 16
-(ten campus databases, three of which run an asynchronous streaming replica) on Docker Compose.
+**Data-Intensive Systems - course project**
 
-See `Agent.md` for the original specification, `docs/ARCHITECTURE.md` for the final
-topology, `docs/DEMO_GUIDE.md` for the demo walkthrough and `docs/FAILOVER.md` for
-the replication/failover trade-offs.
+CampusReserve is a room-booking system for a network of **10 Finnish universities
+and universities of applied sciences**. The focus of the project is not the UI but
+the **distributed data layer**: every campus owns its rooms, reservations and
+maintenance records in **its own PostgreSQL database**, physically separate from
+the others.
 
-## Run everything
+---
+
+## 1. The problem
+
+A university network has many campuses, each with lecture halls, study rooms,
+meeting rooms and equipment. The questions this project answers:
+
+- How do you **search across all 10 campuses** without centralising the data?
+- How do you **prevent double-booking** a room for the same slot, even when many
+  students click at the same time?
+- How does **one campus going down** not take down the whole system?
+- How do you separate what a student, a lecturer, the scheduling office and an
+  admin are allowed to do?
+
+---
+
+## 2. Overall architecture
+
+The system runs **14 database containers**:
+
+| Component | Count | Purpose |
+|---|---|---|
+| Campus primary database | 10 | One database `campus_<key>` per campus, holding that campus's data |
+| Streaming replica | 3 | WAL copy for Helsinki, Tampere, Turku (hot standby, read-only) |
+| Shared auth database | 1 | `campusreserve_auth`: accounts, password hashes, roles (shared) |
+
+On top of that: a FastAPI backend, a React frontend, and nginx serving the frontend
+and proxying `/api`.
+
+The 10 campuses: Helsinki, Tampere, Turku, Aalto (Espoo), Jyväskylä, Oulu,
+Lappeenranta (LUT), Vaasa, Joensuu (UEF), Rovaniemi (Lapland UAS).
+
+> **Why 10 campuses but only 3 replicas?** The brief asks for a minimum of 3
+> campuses and 6 separate instances (3 primaries + 3 replicas). I scaled out to 10
+> institutions for richer data while keeping all 3 required primary/replica pairs
+> (Helsinki, Tampere, Turku). The other 7 are standalone primaries so the stack
+> stays light enough to run on a laptop. Nothing from the required design was
+> removed.
+
+### Diagram (the three replicated campuses)
+
+```mermaid
+flowchart TB
+  NGINX[Nginx :8080<br/>React build + /api proxy] --> API[FastAPI :8000]
+  API --> AUTH[(db-shared-auth)]
+  API --> H1[(db-helsinki-primary)]
+  API --> T1[(db-tampere-primary)]
+  API --> K1[(db-turku-primary)]
+  H1 -->|WAL streaming| H2[(db-helsinki-replica)]
+  T1 -->|WAL streaming| T2[(db-tampere-replica)]
+  K1 -->|WAL streaming| K2[(db-turku-replica)]
+  API -.reads.-> H2
+```
+
+---
+
+## 3. Horizontal partitioning
+
+Resources, reservations, maintenance and booking requests are **partitioned by
+campus**. A Tampere room exists only in Tampere's database; the other databases do
+not contain that row at all.
+
+This is not just tidiness - it is **fault isolation**: if one campus database dies,
+the other nine keep working.
+
+Search is a **scatter-gather** over the campus primaries. If a campus cannot be
+reached, the API still returns the other campuses' data but **says so explicitly**:
+
+```json
+{
+  "results": [ ... ],
+  "searched_campuses": 10,
+  "failed_campuses": ["vaasa"],
+  "partial_failure": true
+}
+```
+
+The frontend shows a matching warning so a user never mistakes a partial answer for
+a complete one.
+
+---
+
+## 4. Consistency and double-booking prevention
+
+Two students book the same room for the same hour. A plain check-then-insert could
+let both succeed. The fix, inside **one transaction on the primary**:
+
+1. `SELECT ... FROM resources WHERE resource_id = :id FOR UPDATE` - row lock, so two
+   transactions for the same room are serialised.
+2. Check the room is available and not under maintenance that day.
+3. Check for an overlapping confirmed reservation
+   (`start_time < requested_end AND end_time > requested_start`).
+4. Insert, then commit.
+
+Result: **exactly one** transaction wins; the rest get `409 Conflict`. PostgreSQL
+deadlocks are translated to 409 too. `scripts/api-concurrency.py` shows it: 6
+parallel requests -> 1 success, 5 conflicts.
+
+Every booking decision reads from the **primary**, never a replica, so replication
+lag can never affect correctness.
+
+---
+
+## 5. Replication
+
+- `wal_level = replica`, `max_wal_senders = 10`, `wal_keep_size = 256MB`.
+- Replicas are created with `pg_basebackup -R` and run as hot standbys
+  (`pg_is_in_recovery() = true`).
+- Replication is **asynchronous** - the realistic choice across a campus WAN. The
+  Monitoring page reads `pg_stat_replication` (primary) and `pg_stat_wal_receiver`
+  (replica) to show state, sync mode and replay lag.
+
+**Trade-off (CAP):** the system is **CP** for writes on each campus - it would
+rather refuse a write than accept two conflicting writers. Replicas are read-only
+standbys; promotion is **manual**, because automatic promotion without a consensus
+layer (quorum) risks **split-brain**. There is a detailed runbook in
+`docs/FAILOVER.md`.
+
+---
+
+## 6. Authorisation (RBAC)
+
+Central authentication (JWT), authorisation enforced per endpoint.
+
+| Role | Permissions |
+|---|---|
+| **Student** | Search every campus, book ordinary rooms, cancel own bookings |
+| **Lecturer** | Student actions + submit lecture-room requests |
+| **Scheduling team** | Review requests on every campus; may book lecture halls directly |
+| **Campus admin** | Manage rooms and maintenance on the home campus; create lecturer/scheduler staff there |
+
+Three security principles worth calling out:
+
+1. **Public sign-up always creates a student.** You cannot register as admin or
+   scheduler by sending a `role` field.
+2. **Elevated roles are granted only by an admin**, through
+   `POST /api/auth/staff`, and an admin can only create staff **on their own
+   campus** and **cannot create another admin**.
+3. **Lecture halls are centrally managed.** A student or lecturer booking a lecture
+   hall through the ordinary reservation API is refused (403) and pointed to the
+   request flow.
+
+---
+
+## 7. The lecture-room request workflow
+
+A lecturer submits a request; the scheduling team approves it. On approval the
+system applies the scheduling rules in `backend/app/scheduling.py`:
+
+- **Official timetable**: Monday to Friday only, 08:00-18:00, end after start.
+- **Capacity**: `expected_attendees <= room capacity` (enforced on booking and on approval).
+- **Maintenance**: the room must not be under maintenance on that date.
+- **Conflicts**: no overlap with confirmed reservations or other approved requests.
+- **Priority**: a larger class is reviewed before a smaller one for the same slot.
+
+This is a simple priority rule based on attendee count, **not** a full timetabling
+algorithm based on real course enrolment or institution-specific policy - I state
+that explicitly rather than overclaiming.
+
+---
+
+## 8. Sample data
+
+`database/seeds/seed.py` regenerates the whole dataset:
+
+- **124 accounts**: 4 demo accounts (one per role) + 120 random students/lecturers.
+- Per campus: **9 resources**, **110 reservations**, **12 maintenance records**,
+  **15 booking requests**.
+
+Totals: 90 resources, 1100 reservations, 120 maintenance records, 150 requests. The
+data is deliberately consistent: reservations never overlap on the same room, and
+lecture requests are created only by lecturers and only on weekdays.
+
+Demo accounts (shared password `demo1234`):
+
+| Role | Email | Campus |
+|---|---|---|
+| Student | `student@campus.ac.fi` | Helsinki |
+| Lecturer | `lecturer@campus.ac.fi` | Helsinki |
+| Scheduler | `scheduler@campus.ac.fi` | Tampere |
+| Admin | `admin@campus.ac.fi` | Helsinki |
+
+See `docs/DEMO_ACCOUNTS.md` for details.
+
+---
+
+## 9. How to run
 
 ```bash
-cp .env.example .env      # fill in local values on first setup
+cp .env.example .env      # fill in environment values on first setup
 docker compose up --build -d
 ```
 
 - Frontend: http://localhost:8080
 - API / Swagger: http://localhost:8100/docs
-- Database ports: 5540 (shared auth). Campus primaries: Helsinki 5541, Tampere 5543,
-  Turku 5545, Aalto 5547, Jyväskylä 5549, Oulu 5551, Lappeenranta 5553, Vaasa 5555,
-  Joensuu 5557, Rovaniemi 5559. Replicas (Helsinki/Tampere/Turku): 5542, 5544, 5546.
-- Demo accounts: see `docs/DEMO_ACCOUNTS.md` (password `demo1234`).
+- Database ports: 5540 (shared auth). Campus primaries: Helsinki 5541, Tampere
+  5543, Turku 5545, Aalto 5547, Jyväskylä 5549, Oulu 5551, Lappeenranta 5553,
+  Vaasa 5555, Joensuu 5557, Rovaniemi 5559. Replicas (Helsinki/Tampere/Turku):
+  5542, 5544, 5546.
 
-## Roles at a glance
+Stop without losing data: `docker compose down`
 
-Public sign-up always creates a **student**. Higher roles are provisioned by a
-campus admin through `POST /api/auth/staff` (same campus only, never another admin).
+---
 
-| Role | Can do |
-| --- | --- |
-| Student | Search all campuses, book ordinary rooms, cancel own reservations |
-| Lecturer | Student actions + submit lecture-room requests |
-| Scheduler | Review requests on every campus; only they (or an admin) can book lecture halls directly |
-| Campus admin | Manage resources and maintenance on the home campus; create lecturer/scheduler staff there |
+## 10. Testing
 
-Stop without deleting data:
+| Command | What it proves |
+|---|---|
+| `cd backend && .venv/bin/pytest -q` | 32 API tests: auth, RBAC, privilege-escalation guard, partitioning, search, booking, conflicts, capacity, timetable, priority, maintenance, replication |
+| `python3 scripts/api-e2e.py` | 27 end-to-end checks against the running stack |
+| `python3 scripts/api-concurrency.py` | 6 parallel bookings -> exactly 1 success |
+| `./scripts/verify-replication.sh` | WAL streaming and an inserted row reaching the replica |
 
-```bash
-docker compose down
-```
+Latest run on this version: **pytest 32 passed**, e2e **ALL PASSED**, concurrency
+**1 success / 5 conflicts**, replication **streaming/async** on all 3 pairs.
 
-## Verify
+---
 
-```bash
-./scripts/verify-replication.sh                    # WAL replication, all three replicated campuses
-cd backend && .venv/bin/pytest -q                   # 32 automated API tests
-API_BASE=http://127.0.0.1:8100 python3 scripts/api-e2e.py
-API_BASE=http://127.0.0.1:8100 python3 scripts/api-concurrency.py
-```
-
-## Topology note (why 10 campuses, not 3)
-
-The assignment (`Agent.md`) requires a minimum of three campuses and six separate
-PostgreSQL instances. CampusReserve implements **ten** campuses with **thirteen**
-campus instances (ten primaries + three streaming replicas) plus one shared auth
-database. The three reference campuses keep the replicated topology the brief asks
-for; the other seven are standalone primaries with identical schemas. Nothing from
-the required design was removed - it was scaled out.
-
-## Structure
+## 11. Source layout
 
 ```text
-backend/     FastAPI app (campus routing, auth, RBAC, booking logic)
-frontend/    React + Vite + Tailwind app
-database/    init scripts, replication configs, SQL migrations, seed data
-docs/        phase documentation and demo guide
-scripts/     verification and migration scripts
+backend/     FastAPI (campus routing, auth, RBAC, booking logic, scheduling)
+frontend/    React + Vite + Tailwind
+database/    SQL migrations, replication config, seed
+docs/        per-phase documentation, architecture, demo, failover
+scripts/     migrations, replication check, e2e, concurrency
 docker-compose.yml
 ```
+
+---
+
+## 12. Limitations and future work
+
+- **No automatic failover**: replicas are read-only standbys and promotion is
+  manual. Doing it properly needs a quorum mechanism such as Patroni/etcd.
+- Replication is asynchronous, so a replica can lag by milliseconds; all booking
+  decisions run on the primary, so correctness is unaffected.
+- Cross-campus search has no global transaction - reasonable, since each
+  reservation belongs to exactly one campus.
+- The admin UI only manages the admin's own campus by design (RBAC).
