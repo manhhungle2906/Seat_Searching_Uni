@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Optional
+from typing import List, Optional
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
@@ -96,6 +96,13 @@ class ResourceOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ResourceSearchOut(BaseModel):
+    results: List[ResourceOut]
+    searched_campuses: int
+    failed_campuses: List[str] = []
+    partial_failure: bool = False
+
+
 class ReservationCreate(BaseModel):
     resource_ref: str  # "helsinki:12"
     reservation_date: dt.date
@@ -137,6 +144,14 @@ class BookingRequestCreate(BaseModel):
     purpose: str = ""
     expected_attendees: int = Field(default=0, ge=0)
 
+    @field_validator("end_time")
+    @classmethod
+    def end_after_start(cls, v, info):
+        start = info.data.get("start_time")
+        if start and v <= start:
+            raise ValueError("end_time must be after start_time")
+        return v
+
 
 class BookingRequestOut(BaseModel):
     request_id: int
@@ -149,6 +164,7 @@ class BookingRequestOut(BaseModel):
     purpose: str
     status: str
     expected_attendees: int = 0
+    priority: str = "low"
     reviewed_by: Optional[int]
     campus_key: str
 

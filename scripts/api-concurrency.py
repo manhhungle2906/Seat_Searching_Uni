@@ -47,8 +47,10 @@ def main():
         tokens.append(res["access_token"])
 
     st, search = call("GET", "/api/resources/search?campus=helsinki&resource_type_id=1", tokens[0])
+    search = (search or {}).get("results", [])
     if not search:  # be robust if seed data was reset
         st, search = call("GET", "/api/resources/search?campus=all", tokens[0])
+        search = (search or {}).get("results", [])
     resource_id = search[0]["resource_id"]
     day = (dt.date.today() + dt.timedelta(days=40 + random.randint(0, 300))).isoformat()
     hour = f"{random.randint(8, 15):02d}"

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Filter, Users } from 'lucide-react'
-import { api, apiError, type Resource, type ResourceType } from '../lib/api'
+import { api, apiError, type Resource, type ResourceSearch, type ResourceType } from '../lib/api'
 import { Button, CampusChip, Card, EmptyState, Field, Input, Select, Spinner } from '../components/ui'
 import { cn, fmtTime } from '../lib/utils'
 import { useCampuses } from '../lib/campuses'
@@ -34,7 +34,7 @@ export function SearchPage() {
 
   const resources = useQuery({
     queryKey: ['resources', params.toString()],
-    queryFn: async () => (await api.get<Resource[]>(`/resources/search?${params.toString()}`)).data,
+    queryFn: async () => (await api.get<ResourceSearch>(`/resources/search?${params.toString()}`)).data.results,
   })
 
   const book = useMutation({

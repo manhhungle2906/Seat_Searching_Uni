@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, Database, Search, ShieldCheck } from 'lucide-react'
-import { api, type Reservation, type Resource, type ReplicationEntry } from '../lib/api'
+import { api, type Reservation, type ResourceSearch, type ReplicationEntry } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { CampusChip, Card, EmptyState, Spinner, StatusPill } from '../components/ui'
 import { fmtDate, fmtTime } from '../lib/utils'
@@ -17,7 +17,7 @@ export function DashboardPage() {
   })
   const resources = useQuery({
     queryKey: ['resources', 'all'],
-    queryFn: async () => (await api.get<Resource[]>('/resources/search?campus=all')).data,
+    queryFn: async () => (await api.get<ResourceSearch>('/resources/search?campus=all')).data.results,
   })
   const replication = useQuery({
     queryKey: ['replication'],

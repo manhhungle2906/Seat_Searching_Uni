@@ -54,8 +54,17 @@ def me(user: User = Depends(get_current_user)):
 
 
 @router.post("/staff", response_model=UserOut, status_code=201)
-def create_staff(body: StaffCreateRequest, _admin=Depends(require_roles("admin")), db: Session = Depends(get_db)):
-    """Admin-only: grant a privileged role (lecturer, scheduler, admin)."""
+def create_staff(body: StaffCreateRequest, admin=Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    """Admin-only: grant a privileged role (lecturer, scheduler).
+
+    A campus admin is scoped to their own campus and can never mint another
+    admin: provisioning of admins is a platform-operator action, not a
+    self-service one.
+    """
+    if admin.home_campus_id != body.home_campus_id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "You may only create staff on your home campus")
+    if body.role == "admin":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Admins cannot create other admins")
     email = body.email.lower()
     if db.execute(select(User).where(User.university_email == email)).scalars().first():
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")

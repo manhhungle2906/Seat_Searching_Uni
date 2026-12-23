@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
-import { api, apiError, type BookingRequest, type Resource } from '../lib/api'
+import { api, apiError, type BookingRequest, type ResourceSearch } from '../lib/api'
 import { Button, CampusChip, Card, Field, Input, Select, StatusPill, Spinner } from '../components/ui'
 import { fmtDate, fmtTime } from '../lib/utils'
 import { useCampuses } from '../lib/campuses'
@@ -20,7 +20,7 @@ export function RequestsPage() {
   const lectureRooms = useQuery({
     queryKey: ['resources', campus, 'lecture'],
     queryFn: async () =>
-      (await api.get<Resource[]>(`/resources/search?campus=${campus}&resource_type_id=2`)).data,
+      (await api.get<ResourceSearch>(`/resources/search?campus=${campus}&resource_type_id=2`)).data.results,
   })
   const mine = useQuery({
     queryKey: ['booking-requests', 'mine'],

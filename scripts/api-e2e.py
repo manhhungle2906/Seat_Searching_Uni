@@ -78,9 +78,13 @@ def main():
 
     # ---- partition check: resource only in Helsinki DB ----
     st, search_all = call("GET", "/api/resources/search?campus=all", tokens["student"])
+    search_all = (search_all or {}).get("results", [])
+    check("scatter-gather search spans campuses", st == 200
+          and len({r["campus_key"] for r in search_all}) == 10, f"{len(search_all)} rows")
+    st, search_tam = call("GET", "/api/resources/search?campus=tampere", tokens["student"])
+    search_tam = (search_tam or {}).get("results", [])
     names = [r["resource_name"] for r in search_all]
     check("search all campuses includes new resource", f"E2E Room {stamp}" in names)
-    st, search_tam = call("GET", "/api/resources/search?campus=tampere", tokens["student"])
     check("search tampere excludes Helsinki resource", f"E2E Room {stamp}" not in [r["resource_name"] for r in search_tam])
 
     # ---- student books, then overlapping booking must fail ----

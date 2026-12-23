@@ -31,7 +31,7 @@ docker compose down
 
 ```bash
 ./scripts/verify-replication.sh                    # WAL replication, all three replicated campuses
-cd backend && .venv/bin/pytest -q                   # 26 automated API tests
+cd backend && .venv/bin/pytest -q                   # 32 automated API tests
 API_BASE=http://127.0.0.1:8100 python3 scripts/api-e2e.py
 API_BASE=http://127.0.0.1:8100 python3 scripts/api-concurrency.py
 ```

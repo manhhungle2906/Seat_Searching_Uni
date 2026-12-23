@@ -62,6 +62,13 @@ export type Resource = {
   campus_name: string
 }
 
+export type ResourceSearch = {
+  results: Resource[]
+  searched_campuses: number
+  failed_campuses: string[]
+  partial_failure: boolean
+}
+
 export type Reservation = {
   reservation_id: number
   user_id: number

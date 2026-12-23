@@ -26,6 +26,10 @@ TEACHING_END = dt.time(18, 0)
 
 def validate_teaching_slot(day: dt.date, start: dt.time, end: dt.time) -> None:
     """Official timetable: classes run Monday-Friday inside teaching hours."""
+    if end <= start:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "end_time must be after start_time"
+        )
     if day.weekday() >= 5:
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST,
@@ -39,7 +43,11 @@ def validate_teaching_slot(day: dt.date, start: dt.time, end: dt.time) -> None:
 
 
 def priority_label(attendees: int, capacity: int) -> str:
-    """Larger classes filling a room get priority over small ones."""
+    """Larger classes filling a room get priority over small ones.
+
+    Used by the API output (see ``priority`` on booking requests) and by the
+    approval ordering, which compares pending requests by attendees.
+    """
     if capacity <= 0 or attendees <= 0:
         return "low"
     ratio = attendees / capacity

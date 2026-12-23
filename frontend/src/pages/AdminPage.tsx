@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Plus, Wrench } from 'lucide-react'
-import { api, apiError, type Resource, type ResourceType } from '../lib/api'
+import { api, apiError, type Resource, type ResourceSearch, type ResourceType } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { useCampuses } from '../lib/campuses'
 import { Button, CampusChip, Card, Field, Input, Select, Spinner, StatusPill } from '../components/ui'
@@ -23,7 +23,7 @@ export function AdminPage() {
   })
   const resources = useQuery({
     queryKey: ['resources', homeCampus],
-    queryFn: async () => (await api.get<Resource[]>(`/resources/search?campus=${homeCampus}`)).data,
+    queryFn: async () => (await api.get<ResourceSearch>(`/resources/search?campus=${homeCampus}`)).data.results,
   })
 
   const create = useMutation({

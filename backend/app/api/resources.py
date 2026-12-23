@@ -11,7 +11,7 @@ from ..auth import get_current_user, require_roles
 from ..config import CAMPUS_BY_ID, CAMPUS_BY_KEY, CAMPUSES, campus_from_ref
 from ..database import campus_session
 from ..models import Resource, ResourceType
-from ..schemas import CampusOut, ResourceCreate, ResourceOut, ResourceUpdate
+from ..schemas import CampusOut, ResourceCreate, ResourceOut, ResourceSearchOut, ResourceUpdate
 from ..services import has_conflict, in_maintenance
 
 router = APIRouter(prefix="/api", tags=["resources"])
@@ -53,7 +53,7 @@ def list_resource_types(campus: str = "helsinki"):
         return [{"resource_type_id": r.resource_type_id, "name": r.name, "category": r.category} for r in rows]
 
 
-@router.get("/resources/search", response_model=List[ResourceOut])
+@router.get("/resources/search", response_model=ResourceSearchOut)
 def search_resources(
     campus: str = Query("all", description="Campus key or 'all'"),
     resource_type_id: Optional[int] = None,
@@ -66,6 +66,7 @@ def search_resources(
         raise HTTPException(404, f"Unknown campus '{campus}'")
 
     results: List[ResourceOut] = []
+    failed: List[str] = []
     for key in keys:
         target = CAMPUS_BY_KEY[key]
         try:
@@ -79,9 +80,15 @@ def search_resources(
                     q = q.where(Resource.status == status_filter)
                 results.extend(to_out(r) for r in db.execute(q.order_by(Resource.resource_id)).scalars())
         except Exception:
-            # Campus isolation: one unavailable campus does not break the rest.
-            continue
-    return results
+            # Campus isolation: one unavailable campus does not break the rest,
+            # but the caller must know the answer is incomplete.
+            failed.append(key)
+    return ResourceSearchOut(
+        results=results,
+        searched_campuses=len(keys),
+        failed_campuses=failed,
+        partial_failure=bool(failed),
+    )
 
 
 @router.get("/resources/{campus_key}/{resource_id}", response_model=ResourceOut)

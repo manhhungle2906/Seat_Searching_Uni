@@ -8,7 +8,7 @@ from sqlalchemy import select
 from ..auth import get_current_user, require_roles
 from ..config import CAMPUS_BY_ID, CAMPUS_BY_KEY, CAMPUSES, campus_from_ref
 from ..database import campus_session
-from ..models import BookingRequest, Reservation, Resource
+from ..models import BookingRequest, Reservation, Resource, ResourceType
 from ..schemas import BookingRequestCreate, BookingRequestOut, ReservationCreate, ReservationOut
 from ..services import create_reservation, has_conflict, in_maintenance, lock_resource
 from ..scheduling import (
@@ -38,7 +38,7 @@ def reservation_out(r: Reservation) -> ReservationOut:
     )
 
 
-def request_out(r: BookingRequest) -> BookingRequestOut:
+def request_out(r: BookingRequest, capacity: int = 0) -> BookingRequestOut:
     return BookingRequestOut(
         request_id=r.request_id,
         user_id=r.user_id,
@@ -50,6 +50,7 @@ def request_out(r: BookingRequest) -> BookingRequestOut:
         purpose=r.purpose,
         status=r.status,
         expected_attendees=r.expected_attendees,
+        priority=priority_label(r.expected_attendees, capacity),
         reviewed_by=r.reviewed_by,
         campus_key=CAMPUS_BY_ID[r.campus_id].key,
     )
@@ -66,6 +67,14 @@ def create_reservation_endpoint(body: ReservationCreate, user=Depends(get_curren
         raise HTTPException(400, str(exc))
     # Availability checks and writes always run on the PRIMARY.
     with campus_session(campus, "primary") as db:
+        resource = lock_resource(db, campus, resource_id)
+        rtype = db.get(ResourceType, resource.resource_type_id)
+        if rtype is not None and rtype.name == "Lecture Room" and user.role not in ("scheduler", "admin"):
+            # Lecture halls are centrally managed: go through a booking request.
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Lecture rooms are allocated by the scheduling team. Submit a lecture request instead.",
+            )
         reservation = create_reservation(
             db, campus, user.user_id, resource_id, body.reservation_date,
             body.start_time, body.end_time, body.purpose, body.expected_attendees,
@@ -165,7 +174,8 @@ def list_booking_requests(status_filter: str = None, user=Depends(get_current_us
                     q = q.where(BookingRequest.user_id == user.user_id)
                 if status_filter:
                     q = q.where(BookingRequest.status == status_filter)
-                out.extend(request_out(r) for r in db.execute(q).scalars())
+                capacities = dict(db.execute(select(Resource.resource_id, Resource.capacity)).all())
+                out.extend(request_out(r, capacities.get(r.resource_id, 0)) for r in db.execute(q).scalars())
         except Exception:
             continue
     return out
@@ -215,7 +225,7 @@ def _review(request_id_ref: str, decision: str, reviewer, db_override=None) -> B
         request.status = decision
         request.reviewed_by = reviewer.user_id
         db.flush()
-        return request_out(request)
+        return request_out(request, resource.capacity if decision == "approved" else 0)
 
 
 def _parse_request_ref(ref: str):

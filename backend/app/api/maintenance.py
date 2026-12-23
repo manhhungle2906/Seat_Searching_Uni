@@ -8,7 +8,7 @@ from sqlalchemy import select
 from ..auth import get_current_user, require_roles
 from ..config import CAMPUS_BY_ID, CAMPUS_BY_KEY
 from ..database import campus_session
-from ..models import Maintenance
+from ..models import Maintenance, Reservation
 from ..schemas import MaintenanceCreate, MaintenanceOut
 
 router = APIRouter(prefix="/api", tags=["maintenance"])
@@ -40,6 +40,20 @@ def schedule_maintenance(body: MaintenanceCreate, user=Depends(require_roles("ad
     if body.end_date < body.start_date:
         raise HTTPException(400, "end_date must be on or after start_date")
     with campus_session(campus, "primary") as db:
+        clash = db.execute(
+            select(Reservation).where(
+                Reservation.resource_id == resource_id,
+                Reservation.status == "confirmed",
+                Reservation.reservation_date >= body.start_date,
+                Reservation.reservation_date <= body.end_date,
+            )
+        ).scalars().first()
+        if clash is not None:
+            raise HTTPException(
+                409,
+                f"Resource has a confirmed reservation (#{clash.reservation_id}) on "
+                f"{clash.reservation_date} - cancel it or schedule maintenance for another date",
+            )
         record = Maintenance(
             resource_id=resource_id,
             campus_id=campus.campus_id,
