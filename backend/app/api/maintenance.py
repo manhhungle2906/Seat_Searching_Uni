@@ -9,7 +9,7 @@ from ..auth import get_current_user, require_roles
 from ..config import CAMPUS_BY_ID, CAMPUS_BY_KEY
 from ..database import campus_session
 from ..models import Maintenance, Reservation
-from ..schemas import MaintenanceCreate, MaintenanceOut
+from ..schemas import MaintenanceCreate, MaintenanceListOut, MaintenanceOut
 
 router = APIRouter(prefix="/api", tags=["maintenance"])
 
@@ -67,16 +67,19 @@ def schedule_maintenance(body: MaintenanceCreate, user=Depends(require_roles("ad
         return maint_out(record)
 
 
-@router.get("/maintenance", response_model=List[MaintenanceOut])
+@router.get("/maintenance", response_model=MaintenanceListOut)
 def list_maintenance(campus: str = "all", _user=Depends(get_current_user)):
     keys = list(CAMPUS_BY_KEY) if campus == "all" else [campus]
     if campus != "all" and campus not in CAMPUS_BY_KEY:
         raise HTTPException(404, f"Unknown campus '{campus}'")
     out: List[MaintenanceOut] = []
+    failed: List[str] = []
     for key in keys:
         try:
             with campus_session(CAMPUS_BY_KEY[key], "replica") as db:
                 out.extend(maint_out(m) for m in db.execute(select(Maintenance).order_by(Maintenance.maintenance_id.desc())).scalars())
         except Exception:
-            continue
-    return out
+            failed.append(key)
+    return MaintenanceListOut(
+        results=out, searched_campuses=len(keys), failed_campuses=failed, partial_failure=bool(failed)
+    )

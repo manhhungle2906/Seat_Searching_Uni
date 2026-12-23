@@ -113,6 +113,16 @@ export function EmptyState({ title, body, action }: { title: string; body: strin
   )
 }
 
+export function PartialWarning({ failed, noun = 'campuses' }: { failed: string[]; noun?: string }) {
+  if (failed.length === 0) return null
+  return (
+    <p role="status" className="rounded-md border border-birch/50 bg-birch/10 p-3 text-sm text-ink">
+      Partial result: {failed.length} {noun} could not be reached ({failed.join(', ')}).
+      What you see below is complete for the other databases, but not for those.
+    </p>
+  )
+}
+
 export function Spinner({ label = 'Loading…' }: { label?: string }) {
   return (
     <div className="flex items-center gap-2 py-8 text-sm text-slate-500" aria-live="polite">

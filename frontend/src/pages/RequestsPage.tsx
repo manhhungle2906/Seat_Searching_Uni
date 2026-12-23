@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Send } from 'lucide-react'
-import { api, apiError, type BookingRequest, type ResourceSearch } from '../lib/api'
-import { Button, CampusChip, Card, Field, Input, Select, StatusPill, Spinner } from '../components/ui'
+import { api, apiError, type BookingRequest, type CampusList, type ResourceSearch } from '../lib/api'
+import { Button, CampusChip, Card, Field, Input, PartialWarning, Select, StatusPill, Spinner } from '../components/ui'
 import { fmtDate, fmtTime } from '../lib/utils'
 import { useCampuses } from '../lib/campuses'
 
@@ -24,7 +24,7 @@ export function RequestsPage() {
   })
   const mine = useQuery({
     queryKey: ['booking-requests', 'mine'],
-    queryFn: async () => (await api.get<BookingRequest[]>('/booking-requests')).data,
+    queryFn: async () => (await api.get<CampusList<BookingRequest>>('/booking-requests')).data,
   })
 
   const submit = useMutation({
@@ -107,13 +107,14 @@ export function RequestsPage() {
 
       <div className="space-y-3">
         <h2 className="text-xl">My requests</h2>
+        {mine.data?.partial_failure && <PartialWarning failed={mine.data.failed_campuses} noun="campus databases" />}
         {mine.isLoading ? (
           <Spinner />
-        ) : (mine.data ?? []).length === 0 ? (
+        ) : (mine.data?.results ?? []).length === 0 ? (
           <p className="text-sm text-slate-500">You have not submitted any requests yet.</p>
         ) : (
           <ul className="space-y-2">
-            {(mine.data ?? []).map((r) => (
+            {(mine.data?.results ?? []).map((r) => (
               <li key={`${r.campus_key}-${r.request_id}`}>
                 <Card className="flex items-center justify-between gap-3 p-3.5">
                   <div className="min-w-0">

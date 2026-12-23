@@ -9,7 +9,14 @@ from ..auth import get_current_user, require_roles
 from ..config import CAMPUS_BY_ID, CAMPUS_BY_KEY, CAMPUSES, campus_from_ref
 from ..database import campus_session
 from ..models import BookingRequest, Reservation, Resource, ResourceType
-from ..schemas import BookingRequestCreate, BookingRequestOut, ReservationCreate, ReservationOut
+from ..schemas import (
+    BookingRequestCreate,
+    BookingRequestListOut,
+    BookingRequestOut,
+    ReservationCreate,
+    ReservationListOut,
+    ReservationOut,
+)
 from ..services import create_reservation, has_conflict, in_maintenance, lock_resource
 from ..scheduling import (
     conflicting_request,
@@ -82,7 +89,7 @@ def create_reservation_endpoint(body: ReservationCreate, user=Depends(get_curren
         return reservation_out(reservation)
 
 
-@router.get("/reservations", response_model=List[ReservationOut])
+@router.get("/reservations", response_model=ReservationListOut)
 def list_reservations(
     campus: str = "all",
     all_users: bool = False,
@@ -92,6 +99,7 @@ def list_reservations(
     if campus != "all" and campus not in CAMPUS_BY_KEY:
         raise HTTPException(404, f"Unknown campus '{campus}'")
     out: List[ReservationOut] = []
+    failed: List[str] = []
     for key in keys:
         try:
             # Read-only listing can use the replica.
@@ -101,8 +109,11 @@ def list_reservations(
                     q = q.where(Reservation.user_id == user.user_id)
                 out.extend(reservation_out(r) for r in db.execute(q).scalars())
         except Exception:
-            continue
-    return out
+            # Campus isolation: keep the rest, but never hide the gap.
+            failed.append(key)
+    return ReservationListOut(
+        results=out, searched_campuses=len(keys), failed_campuses=failed, partial_failure=bool(failed)
+    )
 
 
 @router.post("/reservations/{campus_key}/{reservation_id}/cancel", response_model=ReservationOut)
@@ -163,9 +174,10 @@ def create_booking_request(
         return request_out(request)
 
 
-@router.get("/booking-requests", response_model=List[BookingRequestOut])
+@router.get("/booking-requests", response_model=BookingRequestListOut)
 def list_booking_requests(status_filter: str = None, user=Depends(get_current_user)):
     out: List[BookingRequestOut] = []
+    failed: List[str] = []
     for campus in CAMPUSES:
         try:
             with campus_session(campus, "replica") as db:
@@ -177,8 +189,10 @@ def list_booking_requests(status_filter: str = None, user=Depends(get_current_us
                 capacities = dict(db.execute(select(Resource.resource_id, Resource.capacity)).all())
                 out.extend(request_out(r, capacities.get(r.resource_id, 0)) for r in db.execute(q).scalars())
         except Exception:
-            continue
-    return out
+            failed.append(campus.key)
+    return BookingRequestListOut(
+        results=out, searched_campuses=len(CAMPUSES), failed_campuses=failed, partial_failure=bool(failed)
+    )
 
 
 def _review(request_id_ref: str, decision: str, reviewer, db_override=None) -> BookingRequestOut:

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Check, X } from 'lucide-react'
-import { api, apiError, type BookingRequest } from '../lib/api'
-import { Button, CampusChip, Card, EmptyState, Spinner, StatusPill } from '../components/ui'
+import { api, apiError, type BookingRequest, type CampusList } from '../lib/api'
+import { Button, CampusChip, Card, EmptyState, PartialWarning, Spinner, StatusPill } from '../components/ui'
 import { fmtDate, fmtTime } from '../lib/utils'
 import { useState } from 'react'
 
@@ -10,7 +10,7 @@ export function SchedulingPage() {
   const [error, setError] = useState<string | null>(null)
   const requests = useQuery({
     queryKey: ['booking-requests'],
-    queryFn: async () => (await api.get<BookingRequest[]>('/booking-requests')).data,
+    queryFn: async () => (await api.get<CampusList<BookingRequest>>('/booking-requests')).data,
   })
 
   const decide = useMutation({
@@ -24,8 +24,8 @@ export function SchedulingPage() {
     onError: (e) => setError(apiError(e)),
   })
 
-  const pending = (requests.data ?? []).filter((r) => r.status === 'pending')
-  const reviewed = (requests.data ?? []).filter((r) => r.status !== 'pending')
+  const pending = (requests.data?.results ?? []).filter((r) => r.status === 'pending')
+  const reviewed = (requests.data?.results ?? []).filter((r) => r.status !== 'pending')
 
   return (
     <div className="space-y-6">
@@ -35,6 +35,7 @@ export function SchedulingPage() {
       </header>
 
       {error && <p role="alert" className="rounded-md border border-clay/20 bg-clay/5 p-3 text-sm text-clay">{error}</p>}
+      {requests.data?.partial_failure && <PartialWarning failed={requests.data.failed_campuses} noun="campus databases" />}
 
       <section>
         <h2 className="mb-3 text-xl">Pending requests <span className="num text-sm font-normal text-slate-500">({pending.length})</span></h2>

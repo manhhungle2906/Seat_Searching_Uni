@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { X } from 'lucide-react'
-import { api, apiError, type Reservation } from '../lib/api'
-import { Button, CampusChip, Card, EmptyState, Input, Spinner, StatusPill } from '../components/ui'
+import { api, apiError, type CampusList, type Reservation } from '../lib/api'
+import { Button, CampusChip, Card, EmptyState, Input, PartialWarning, Spinner, StatusPill } from '../components/ui'
 import { fmtDate, fmtTime } from '../lib/utils'
 
 export function ReservationsPage() {
@@ -10,7 +10,7 @@ export function ReservationsPage() {
   const qc = useQueryClient()
   const { data, isLoading } = useQuery({
     queryKey: ['reservations', 'mine'],
-    queryFn: async () => (await api.get<Reservation[]>('/reservations')).data,
+    queryFn: async () => (await api.get<CampusList<Reservation>>('/reservations')).data,
   })
 
   const cancel = useMutation({
@@ -19,7 +19,7 @@ export function ReservationsPage() {
   })
   const [error, setError] = useState<string | null>(null)
 
-  const rows = (data ?? [])
+  const rows = (data?.results ?? [])
     .filter((r) => !filter || r.purpose.toLowerCase().includes(filter.toLowerCase()) || r.campus_key.includes(filter.toLowerCase()))
     .sort((a, b) => (b.reservation_date + b.start_time).localeCompare(a.reservation_date + a.start_time))
 
@@ -28,7 +28,7 @@ export function ReservationsPage() {
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-3xl text-ink">My reservations</h1>
-          <p className="text-sm text-slate-500">Merged from all three campus databases.</p>
+          <p className="text-sm text-slate-500">Merged from all ten campus databases.</p>
         </div>
         <div className="w-64">
           <Input placeholder="Filter by purpose or campus…" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label="Filter reservations" />
@@ -36,6 +36,7 @@ export function ReservationsPage() {
       </header>
 
       {error && <p role="alert" className="rounded-md border border-clay/20 bg-clay/5 p-3 text-sm text-clay">{error}</p>}
+      {data?.partial_failure && <PartialWarning failed={data.failed_campuses} noun="campus databases" />}
 
       {isLoading ? (
         <Spinner />

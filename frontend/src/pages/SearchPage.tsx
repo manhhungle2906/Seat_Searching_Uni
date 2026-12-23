@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CalendarPlus, Filter, Users } from 'lucide-react'
 import { api, apiError, type Resource, type ResourceSearch, type ResourceType } from '../lib/api'
-import { Button, CampusChip, Card, EmptyState, Field, Input, Select, Spinner } from '../components/ui'
+import { Button, CampusChip, Card, EmptyState, Field, Input, PartialWarning, Select, Spinner } from '../components/ui'
 import { cn, fmtTime } from '../lib/utils'
 import { useCampuses } from '../lib/campuses'
 
@@ -34,7 +34,7 @@ export function SearchPage() {
 
   const resources = useQuery({
     queryKey: ['resources', params.toString()],
-    queryFn: async () => (await api.get<ResourceSearch>(`/resources/search?${params.toString()}`)).data.results,
+    queryFn: async () => (await api.get<ResourceSearch>(`/resources/search?${params.toString()}`)).data,
   })
 
   const book = useMutation({
@@ -58,7 +58,7 @@ export function SearchPage() {
 
   const grouped = useMemo(() => {
     const g: Record<string, Resource[]> = {}
-    for (const r of resources.data ?? []) (g[r.campus_key] ??= []).push(r)
+    for (const r of resources.data?.results ?? []) (g[r.campus_key] ??= []).push(r)
     return g
   }, [resources.data])
 
@@ -114,9 +114,10 @@ export function SearchPage() {
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <div className="space-y-4">
+          {resources.data?.partial_failure && <PartialWarning failed={resources.data.failed_campuses} />}
           {resources.isLoading ? (
             <Spinner label="Querying campus databases…" />
-          ) : (resources.data ?? []).length === 0 ? (
+          ) : (resources.data?.results ?? []).length === 0 ? (
             <EmptyState title="No spaces match those filters" body="Try a different campus, type or capacity." />
           ) : (
             Object.entries(grouped).map(([key, list]) => (

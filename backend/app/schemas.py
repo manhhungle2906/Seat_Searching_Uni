@@ -190,3 +190,28 @@ class MaintenanceOut(BaseModel):
     campus_key: str
 
     model_config = {"from_attributes": True}
+
+
+# ------------------------------------------------- list envelopes (declared last
+# because they reference the Out models above)
+
+
+class ReservationListOut(BaseModel):
+    results: List[ReservationOut]
+    searched_campuses: int
+    failed_campuses: List[str] = []
+    partial_failure: bool = False
+
+
+class BookingRequestListOut(BaseModel):
+    results: List[BookingRequestOut]
+    searched_campuses: int
+    failed_campuses: List[str] = []
+    partial_failure: bool = False
+
+
+class MaintenanceListOut(BaseModel):
+    results: List[MaintenanceOut]
+    searched_campuses: int
+    failed_campuses: List[str] = []
+    partial_failure: bool = False

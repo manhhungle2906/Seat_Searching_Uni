@@ -69,6 +69,14 @@ export type ResourceSearch = {
   partial_failure: boolean
 }
 
+/** Envelope returned by the multi-campus list endpoints. */
+export type CampusList<T> = {
+  results: T[]
+  searched_campuses: number
+  failed_campuses: string[]
+  partial_failure: boolean
+}
+
 export type Reservation = {
   reservation_id: number
   user_id: number

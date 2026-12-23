@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ArrowRight, CalendarCheck, Database, Search, ShieldCheck } from 'lucide-react'
-import { api, type Reservation, type ResourceSearch, type ReplicationEntry } from '../lib/api'
+import { api, type CampusList, type Reservation, type ResourceSearch, type ReplicationEntry } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { CampusChip, Card, EmptyState, Spinner, StatusPill } from '../components/ui'
 import { fmtDate, fmtTime } from '../lib/utils'
@@ -13,7 +13,7 @@ export function DashboardPage() {
   const campuses = useCampuses()
   const reservations = useQuery({
     queryKey: ['reservations', 'mine'],
-    queryFn: async () => (await api.get<Reservation[]>('/reservations')).data,
+    queryFn: async () => (await api.get<CampusList<Reservation>>('/reservations')).data,
   })
   const resources = useQuery({
     queryKey: ['resources', 'all'],
@@ -25,7 +25,7 @@ export function DashboardPage() {
     refetchInterval: 15_000,
   })
 
-  const upcoming = (reservations.data ?? [])
+  const upcoming = (reservations.data?.results ?? [])
     .filter((r) => r.status === 'confirmed')
     .sort((a, b) => (a.reservation_date + a.start_time).localeCompare(b.reservation_date + b.start_time))
     .slice(0, 4)
@@ -60,7 +60,7 @@ export function DashboardPage() {
             <span className="grid size-9 place-items-center rounded-md bg-ice text-fjord"><CalendarCheck className="size-4" aria-hidden="true" /></span>
             <div>
               <p className="font-medium">My reservations</p>
-              <p className="text-xs text-slate-500">{reservations.data?.length ?? 0} total</p>
+              <p className="text-xs text-slate-500">{reservations.data?.results.length ?? 0} total</p>
             </div>
           </div>
           <ArrowRight className="size-4 text-slate-400 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
