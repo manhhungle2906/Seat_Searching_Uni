@@ -17,6 +17,7 @@ for c in helsinki tampere turku aalto jyvaskyla oulu lappeenranta vaasa joensuu 
   echo "== campus_$c =="
   run "db-$c-primary" "campus_$c" database/migrations/0002_campus_schema.sql
   run "db-$c-primary" "campus_$c" database/migrations/0003_demo_probes.sql
+  run "db-$c-primary" "campus_$c" database/migrations/0004_attendees.sql
   # grant the app role access to the new tables
   docker exec "db-$c-primary" psql -U "$SUPER" -d "campus_$c" -c \
     "DO \$\$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname='campusreserve') THEN CREATE ROLE campusreserve LOGIN PASSWORD '1e68b1c2c67fc9f2aefcc38b26160f01'; END IF; END \$\$;

@@ -13,6 +13,7 @@ export function RequestsPage() {
   const [start, setStart] = useState('10:00')
   const [end, setEnd] = useState('12:00')
   const [purpose, setPurpose] = useState('')
+  const [attendees, setAttendees] = useState('30')
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null)
   const campuses = useCampuses()
 
@@ -34,6 +35,7 @@ export function RequestsPage() {
         start_time: `${start}:00`,
         end_time: `${end}:00`,
         purpose,
+        expected_attendees: Number(attendees) || 0,
       }),
     onSuccess: () => {
       setFeedback({ kind: 'ok', msg: 'Request sent to the scheduling team.' })
@@ -87,6 +89,9 @@ export function RequestsPage() {
             </div>
             <Field label="Purpose">
               <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Course code, seminar…" />
+            </Field>
+            <Field label="Expected attendees" hint="Must fit the room's capacity.">
+              <Input type="number" min={0} value={attendees} onChange={(e) => setAttendees(e.target.value)} />
             </Field>
             {feedback && (
               <p role="status" className={feedback.kind === 'ok' ? 'rounded-md border border-moss/20 bg-moss/5 p-2.5 text-sm text-moss' : 'rounded-md border border-clay/20 bg-clay/5 p-2.5 text-sm text-clay'}>

@@ -85,6 +85,7 @@ export type BookingRequest = {
   end_time: string
   purpose: string
   status: string
+  expected_attendees: number
   reviewed_by: number | null
   campus_key: string
 }

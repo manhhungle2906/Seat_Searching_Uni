@@ -13,10 +13,21 @@ class LoginRequest(BaseModel):
 
 
 class RegisterRequest(BaseModel):
+    """Public self-registration. Privileged roles are never accepted here."""
+
     full_name: str = Field(min_length=2, max_length=150)
     email: EmailStr
     password: str = Field(min_length=6, max_length=128)
-    role: str = "student"
+    home_campus_id: int = 1
+
+
+class StaffCreateRequest(BaseModel):
+    """Staff creation, admin only. This is where privileged roles are granted."""
+
+    full_name: str = Field(min_length=2, max_length=150)
+    email: EmailStr
+    password: str = Field(min_length=6, max_length=128)
+    role: str
     home_campus_id: int = 1
 
     @field_validator("role")
@@ -91,6 +102,7 @@ class ReservationCreate(BaseModel):
     start_time: dt.time
     end_time: dt.time
     purpose: str = ""
+    expected_attendees: int = Field(default=0, ge=0)
 
     @field_validator("end_time")
     @classmethod
@@ -111,6 +123,7 @@ class ReservationOut(BaseModel):
     end_time: dt.time
     status: str
     purpose: str
+    expected_attendees: int = 0
     campus_key: str
 
     model_config = {"from_attributes": True}
@@ -122,6 +135,7 @@ class BookingRequestCreate(BaseModel):
     start_time: dt.time
     end_time: dt.time
     purpose: str = ""
+    expected_attendees: int = Field(default=0, ge=0)
 
 
 class BookingRequestOut(BaseModel):
@@ -134,6 +148,7 @@ class BookingRequestOut(BaseModel):
     end_time: dt.time
     purpose: str
     status: str
+    expected_attendees: int = 0
     reviewed_by: Optional[int]
     campus_key: str
 

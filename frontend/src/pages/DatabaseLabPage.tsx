@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Boxes, CheckCircle2, Database, GitBranch, XCircle } from 'lucide-react'
 import { api, type DbCampus } from '../lib/api'
+import { useAuth } from '../lib/auth'
 import { Button, Card, CampusChip, Select, Spinner, StatusPill } from '../components/ui'
 import { useCampuses } from '../lib/campuses'
 
@@ -31,6 +32,8 @@ export function DatabaseLabPage() {
   const [replication, setReplication] = useState<ReplicationProof | null>(null)
   const [busy, setBusy] = useState<'partition' | 'replication' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const { user } = useAuth()
+  const canRun = user?.role === 'scheduler' || user?.role === 'admin'
 
   const databases = useQuery({
     queryKey: ['system-databases'],
@@ -44,7 +47,7 @@ export function DatabaseLabPage() {
   async function runPartition() {
     setBusy('partition'); setError(null)
     try {
-      setPartition((await api.get<PartitionProof>(`/system/partitioning-proof?campus_key=${campus}`)).data)
+      setPartition((await api.post<PartitionProof>(`/system/partitioning-proof?campus_key=${campus}`)).data)
       counts.refetch()
     } catch { setError('Could not run the partitioning proof. Is the stack running?') }
     finally { setBusy(null) }
@@ -53,7 +56,7 @@ export function DatabaseLabPage() {
   async function runReplication() {
     setBusy('replication'); setError(null)
     try {
-      setReplication((await api.get<ReplicationProof>(`/system/replication-proof?campus_key=${campus}`)).data)
+      setReplication((await api.post<ReplicationProof>(`/system/replication-proof?campus_key=${campus}`)).data)
     } catch { setError('Could not run the replication proof. Is the stack running?') }
     finally { setBusy(null) }
   }
@@ -74,12 +77,18 @@ export function DatabaseLabPage() {
             {(campuses.data ?? []).map((c) => <option key={c.key} value={c.key}>{c.city}</option>)}
           </Select>
         </div>
-        <Button onClick={runPartition} disabled={busy !== null}>
+        <Button onClick={runPartition} disabled={busy !== null || !canRun}>
           <Boxes className="size-4" aria-hidden="true" /> {busy === 'partition' ? 'Writing probe…' : 'Run partitioning proof'}
         </Button>
-        <Button variant="secondary" onClick={runReplication} disabled={busy !== null}>
+        <Button variant="secondary" onClick={runReplication} disabled={busy !== null || !canRun}>
           <GitBranch className="size-4" aria-hidden="true" /> {busy === 'replication' ? 'Waiting for replica…' : 'Run replication proof'}
         </Button>
+        {!canRun && (
+          <p className="w-full text-xs text-slate-500">
+            Running the proofs writes a probe row, so it is limited to the scheduling team and admins.
+            You can still inspect the instances and data ownership below.
+          </p>
+        )}
       </Card>
 
       {error && <p role="alert" className="rounded-md border border-clay/20 bg-clay/5 p-3 text-sm text-clay">{error}</p>}

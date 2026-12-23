@@ -9,10 +9,11 @@ from ..auth import (
     get_current_user,
     get_db,
     hash_password,
+    require_roles,
     verify_password,
 )
 from ..models import User
-from ..schemas import LoginRequest, RegisterRequest, TokenResponse, UserOut
+from ..schemas import LoginRequest, RegisterRequest, StaffCreateRequest, TokenResponse, UserOut
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
@@ -29,6 +30,32 @@ def login(body: LoginRequest, db: Session = Depends(get_db)):
 
 @router.post("/register", response_model=TokenResponse, status_code=201)
 def register(body: RegisterRequest, db: Session = Depends(get_db)):
+    """Public registration. Always creates a student - roles are never trusted
+    from an unauthenticated caller (prevents privilege escalation)."""
+    email = body.email.lower()
+    if db.execute(select(User).where(User.university_email == email)).scalars().first():
+        raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
+    user = User(
+        full_name=body.full_name,
+        university_email=email,
+        password_hash=hash_password(body.password),
+        role="student",
+        home_campus_id=body.home_campus_id,
+        is_active=True,
+    )
+    db.add(user)
+    db.flush()
+    return TokenResponse(access_token=create_access_token(user), user=UserOut.model_validate(user))
+
+
+@router.get("/me", response_model=UserOut)
+def me(user: User = Depends(get_current_user)):
+    return UserOut.model_validate(user)
+
+
+@router.post("/staff", response_model=UserOut, status_code=201)
+def create_staff(body: StaffCreateRequest, _admin=Depends(require_roles("admin")), db: Session = Depends(get_db)):
+    """Admin-only: grant a privileged role (lecturer, scheduler, admin)."""
     email = body.email.lower()
     if db.execute(select(User).where(User.university_email == email)).scalars().first():
         raise HTTPException(status.HTTP_409_CONFLICT, "Email already registered")
@@ -42,9 +69,4 @@ def register(body: RegisterRequest, db: Session = Depends(get_db)):
     )
     db.add(user)
     db.flush()
-    return TokenResponse(access_token=create_access_token(user), user=UserOut.model_validate(user))
-
-
-@router.get("/me", response_model=UserOut)
-def me(user: User = Depends(get_current_user)):
     return UserOut.model_validate(user)

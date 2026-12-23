@@ -1,9 +1,7 @@
 """Demonstration endpoints that prove the distributed architecture with real SQL.
 
-- /api/system/partitioning-proof : writes a probe only into one campus primary,
-  then checks every primary to show the row exists in exactly one database.
-- /api/system/replication-proof  : writes a probe into a campus primary and polls
-  the replica until the row appears (actual WAL replay, not a copy).
+The two proof endpoints WRITE a probe row, so they are POST and restricted to
+scheduler/admin - a GET must stay safe and read-only.
 """
 from __future__ import annotations
 
@@ -14,11 +12,13 @@ from typing import Dict
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import text
 
-from ..auth import get_current_user
+from ..auth import get_current_user, require_roles
 from ..config import CAMPUS_BY_KEY, CAMPUSES
 from ..database import campus_session
 
 router = APIRouter(prefix="/api/system", tags=["system-demo"])
+
+_PRIVILEGED = require_roles("scheduler", "admin")
 
 
 def _probe_id(campus_key: str) -> str:
@@ -34,8 +34,8 @@ def _exists(campus_key: str, probe_id: str, role: str = "primary") -> bool:
         return bool(row)
 
 
-@router.get("/partitioning-proof")
-def partitioning_proof(campus_key: str = "helsinki", _user=Depends(get_current_user)):
+@router.post("/partitioning-proof")
+def partitioning_proof(campus_key: str = "helsinki", _user=Depends(_PRIVILEGED)):
     if campus_key not in CAMPUS_BY_KEY:
         raise HTTPException(404, f"Unknown campus '{campus_key}'")
     probe = _probe_id(campus_key)
@@ -66,8 +66,8 @@ def partitioning_proof(campus_key: str = "helsinki", _user=Depends(get_current_u
     }
 
 
-@router.get("/replication-proof")
-def replication_proof(campus_key: str = "helsinki", _user=Depends(get_current_user)):
+@router.post("/replication-proof")
+def replication_proof(campus_key: str = "helsinki", _user=Depends(_PRIVILEGED)):
     if campus_key not in CAMPUS_BY_KEY:
         raise HTTPException(404, f"Unknown campus '{campus_key}'")
     campus = CAMPUS_BY_KEY[campus_key]

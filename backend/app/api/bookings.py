@@ -11,6 +11,13 @@ from ..database import campus_session
 from ..models import BookingRequest, Reservation, Resource
 from ..schemas import BookingRequestCreate, BookingRequestOut, ReservationCreate, ReservationOut
 from ..services import create_reservation, has_conflict, in_maintenance, lock_resource
+from ..scheduling import (
+    conflicting_request,
+    conflicting_reservation,
+    higher_priority_pending,
+    priority_label,
+    validate_teaching_slot,
+)
 
 router = APIRouter(prefix="/api", tags=["bookings"])
 
@@ -26,6 +33,7 @@ def reservation_out(r: Reservation) -> ReservationOut:
         end_time=r.end_time,
         status=r.status,
         purpose=r.purpose,
+        expected_attendees=r.expected_attendees,
         campus_key=CAMPUS_BY_ID[r.campus_id].key,
     )
 
@@ -41,6 +49,7 @@ def request_out(r: BookingRequest) -> BookingRequestOut:
         end_time=r.end_time,
         purpose=r.purpose,
         status=r.status,
+        expected_attendees=r.expected_attendees,
         reviewed_by=r.reviewed_by,
         campus_key=CAMPUS_BY_ID[r.campus_id].key,
     )
@@ -59,7 +68,7 @@ def create_reservation_endpoint(body: ReservationCreate, user=Depends(get_curren
     with campus_session(campus, "primary") as db:
         reservation = create_reservation(
             db, campus, user.user_id, resource_id, body.reservation_date,
-            body.start_time, body.end_time, body.purpose,
+            body.start_time, body.end_time, body.purpose, body.expected_attendees,
         )
         return reservation_out(reservation)
 
@@ -119,6 +128,16 @@ def create_booking_request(
         resource = lock_resource(db, campus, resource_id)
         if resource.status != "available":
             raise HTTPException(409, f"Resource is {resource.status}")
+        validate_teaching_slot(body.requested_date, body.start_time, body.end_time)
+        if body.expected_attendees > resource.capacity:
+            raise HTTPException(
+                409,
+                f"Lecture Hall seats {resource.capacity} but {body.expected_attendees} students were requested",
+            )
+        if in_maintenance(db, resource_id, body.requested_date):
+            raise HTTPException(409, "Resource is under maintenance on that date")
+        if has_conflict(db, resource_id, body.requested_date, body.start_time, body.end_time):
+            raise HTTPException(409, "A confirmed reservation already occupies this slot")
         request = BookingRequest(
             user_id=user.user_id,
             resource_id=resource_id,
@@ -127,6 +146,7 @@ def create_booking_request(
             start_time=body.start_time,
             end_time=body.end_time,
             purpose=body.purpose,
+            expected_attendees=body.expected_attendees,
             status="pending",
         )
         db.add(request)
@@ -161,10 +181,24 @@ def _review(request_id_ref: str, decision: str, reviewer, db_override=None) -> B
             raise HTTPException(409, f"Request already {request.status}")
         if decision == "approved":
             resource = lock_resource(db, campus, request.resource_id)
+            if request.expected_attendees > resource.capacity:
+                raise HTTPException(409, f"Class of {request.expected_attendees} does not fit in a room seating {resource.capacity}")
             if in_maintenance(db, request.resource_id, request.requested_date):
                 raise HTTPException(409, "Resource under maintenance on requested date")
-            if has_conflict(db, request.resource_id, request.requested_date, request.start_time, request.end_time):
+            if conflicting_reservation(db, request.resource_id, request.requested_date, request.start_time, request.end_time):
                 raise HTTPException(409, "Conflicting reservation exists for this slot")
+            if conflicting_request(db, request.resource_id, request.requested_date, request.start_time, request.end_time, exclude_request=request.request_id):
+                raise HTTPException(409, "Another approved request already occupies this slot")
+            rival = higher_priority_pending(
+                db, request.resource_id, request.requested_date, request.start_time,
+                request.end_time, request.expected_attendees, request.request_id,
+            )
+            if rival is not None:
+                raise HTTPException(
+                    409,
+                    f"Priority: request #{rival.request_id} for the same slot has {rival.expected_attendees} "
+                    f"attendees (this one has {request.expected_attendees}). Review it first.",
+                )
             db.add(
                 Reservation(
                     user_id=request.user_id,
@@ -175,6 +209,7 @@ def _review(request_id_ref: str, decision: str, reviewer, db_override=None) -> B
                     end_time=request.end_time,
                     status="confirmed",
                     purpose=request.purpose,
+                    expected_attendees=request.expected_attendees,
                 )
             )
         request.status = decision

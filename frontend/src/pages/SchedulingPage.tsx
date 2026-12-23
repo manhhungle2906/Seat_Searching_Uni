@@ -51,7 +51,7 @@ export function SchedulingPage() {
                     Resource #{r.resource_id}
                     <CampusChip campusKey={r.campus_key} label={r.campus_key} />
                   </p>
-                  <p className="num text-xs text-slate-500">{fmtDate(r.requested_date)} · {fmtTime(r.start_time)}–{fmtTime(r.end_time)} · {r.purpose || 'Lecture'}</p>
+                  <p className="num text-xs text-slate-500">{fmtDate(r.requested_date)} · {fmtTime(r.start_time)}–{fmtTime(r.end_time)} · {r.purpose || 'Lecture'} · {r.expected_attendees} attendees</p>
                 </div>
                 <div className="flex gap-2">
                   <Button size="sm" onClick={() => decide.mutate({ req: r, action: 'approve' })} disabled={decide.isPending}>
@@ -76,6 +76,7 @@ export function SchedulingPage() {
                 <th className="px-4 py-2.5">Campus</th>
                 <th className="px-4 py-2.5">Resource</th>
                 <th className="px-4 py-2.5">When</th>
+                <th className="px-4 py-2.5">Attendees</th>
                 <th className="px-4 py-2.5">Status</th>
               </tr>
             </thead>
@@ -85,6 +86,7 @@ export function SchedulingPage() {
                   <td className="px-4 py-2.5"><CampusChip campusKey={r.campus_key} label={r.campus_key} /></td>
                   <td className="num px-4 py-2.5">#{r.resource_id}</td>
                   <td className="num px-4 py-2.5 text-slate-600">{fmtDate(r.requested_date)}</td>
+                  <td className="num px-4 py-2.5">{r.expected_attendees}</td>
                   <td className="px-4 py-2.5"><StatusPill status={r.status} /></td>
                 </tr>
               ))}

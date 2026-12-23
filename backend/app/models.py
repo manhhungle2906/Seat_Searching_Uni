@@ -78,6 +78,7 @@ class Reservation(Base):
     end_time: Mapped[dt.time] = mapped_column(Time)
     status: Mapped[str] = mapped_column(String(30), default="confirmed")
     purpose: Mapped[str] = mapped_column(String(255), default="")
+    expected_attendees: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
@@ -105,5 +106,6 @@ class BookingRequest(Base):
     end_time: Mapped[dt.time] = mapped_column(Time)
     purpose: Mapped[str] = mapped_column(String(255), default="")
     status: Mapped[str] = mapped_column(String(30), default="pending")
+    expected_attendees: Mapped[int] = mapped_column(Integer, default=0)
     reviewed_by: Mapped[int] = mapped_column(Integer, nullable=True)
     created_at: Mapped[dt.datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

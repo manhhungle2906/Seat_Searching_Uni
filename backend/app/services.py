@@ -67,6 +67,15 @@ def in_maintenance(db: Session, resource_id: int, day: dt.date) -> bool:
     )
 
 
+def check_capacity(resource: Resource, attendees: int) -> None:
+    """Business rule: a booking can never hold more people than the room seats."""
+    if attendees > resource.capacity:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Room seats {resource.capacity} people but {attendees} attendees were requested",
+        )
+
+
 def create_reservation(
     db: Session,
     campus: Campus,
@@ -76,11 +85,13 @@ def create_reservation(
     start: dt.time,
     end: dt.time,
     purpose: str,
+    expected_attendees: int = 0,
 ) -> Reservation:
     try:
         resource = lock_resource(db, campus, resource_id)
         if resource.status != "available":
             raise HTTPException(status.HTTP_409_CONFLICT, f"Resource is {resource.status}")
+        check_capacity(resource, expected_attendees)
         if in_maintenance(db, resource_id, day):
             raise HTTPException(status.HTTP_409_CONFLICT, "Resource is under maintenance on that date")
         if has_conflict(db, resource_id, day, start, end):
@@ -96,6 +107,7 @@ def create_reservation(
             end_time=end,
             status="confirmed",
             purpose=purpose,
+            expected_attendees=expected_attendees,
         )
         db.add(reservation)
         db.flush()

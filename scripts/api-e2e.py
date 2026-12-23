@@ -34,16 +34,18 @@ def check(name, cond, extra=""):
 
 def main():
     stamp = int(dt.datetime.now().timestamp())
-    # ---- register one user per role ----
-    roles = {"student": 1, "lecturer": 1, "scheduler": 2, "admin": 1}
+    # ---- log in the four demo roles, then prove public registration is student-only ----
     tokens = {}
-    for role, campus in roles.items():
-        email = f"{role}_{stamp}@campus.ac.fi"
-        st, res = call("POST", "/api/auth/register", body={
-            "full_name": f"Test {role.title()}", "email": email,
-            "password": "secret123", "role": role, "home_campus_id": campus})
-        check(f"register {role}", st == 201, str(res)[:120])
-        tokens[role] = res["access_token"] if st == 201 else None
+    for role in ("student", "lecturer", "scheduler", "admin"):
+        st, res = call("POST", "/api/auth/login", body={"email": f"{role}@campus.ac.fi", "password": "demo1234"})
+        check(f"login {role}", st == 200, str(res)[:120])
+        tokens[role] = res["access_token"] if st == 200 else None
+
+    st, res = call("POST", "/api/auth/register", body={
+        "full_name": "Escalate", "email": f"escalate_{stamp}@campus.ac.fi",
+        "password": "secret123", "role": "admin", "home_campus_id": 1})
+    check("public register cannot self-assign admin", st == 201 and res["user"]["role"] == "student",
+          str(res)[:120])
 
     st, me = call("GET", "/api/auth/me", tokens["student"])
     check("auth/me returns student", st == 200 and me["role"] == "student")

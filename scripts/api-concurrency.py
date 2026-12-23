@@ -41,7 +41,9 @@ def main():
     for i in range(4):
         st, res = call("POST", "/api/auth/register", body={
             "full_name": f"Racer {i}", "email": f"racer_{uuid.uuid4().hex[:8]}@campus.ac.fi",
-            "password": "secret123", "role": "student", "home_campus_id": 1})
+            "password": "secret123", "home_campus_id": 1})
+        if st != 201:
+            sys.exit(f"register racer failed: {res}")
         tokens.append(res["access_token"])
 
     st, search = call("GET", "/api/resources/search?campus=helsinki&resource_type_id=1", tokens[0])

@@ -17,6 +17,7 @@ export function SearchPage() {
   const [start, setStart] = useState('10:00')
   const [end, setEnd] = useState('11:00')
   const [purpose, setPurpose] = useState('')
+  const [attendees, setAttendees] = useState('4')
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null)
   const qc = useQueryClient()
   const campuses = useCampuses()
@@ -45,6 +46,7 @@ export function SearchPage() {
         start_time: `${start}:00`,
         end_time: `${end}:00`,
         purpose,
+        expected_attendees: Number(attendees) || 0,
       })
     },
     onSuccess: () => {
@@ -180,6 +182,9 @@ export function SearchPage() {
               </div>
               <Field label="Purpose" hint="Optional, shown in your booking history.">
                 <Input value={purpose} onChange={(e) => setPurpose(e.target.value)} placeholder="Study group…" />
+              </Field>
+              <Field label="Attendees" hint={selected ? `This room seats ${selected.capacity}.` : 'How many people will attend.'}>
+                <Input type="number" min={0} value={attendees} onChange={(e) => setAttendees(e.target.value)} />
               </Field>
               {availability.data && (
                 <p
