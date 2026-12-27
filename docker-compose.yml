@@ -15,6 +15,8 @@ x-campus-primary: &campus-primary
   environment:
     APP_DB_USER: ${APP_DB_USER:-campusreserve}
     APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+    POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
+    REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
   command: >
     postgres
     -c config_file=/etc/postgresql/campus/postgresql.conf
@@ -285,6 +287,8 @@ services:
       POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
       POSTGRES_DB: ${AUTH_DB_NAME:-campusreserve_auth}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
     volumes:
       - auth_data:/var/lib/postgresql/data
       - ./database/shared-auth:/docker-entrypoint-initdb.d:ro
@@ -309,6 +313,10 @@ services:
     environment:
       AUTH_DB_HOST: auth-db
       DB_PORT_OVERRIDE: 5432
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     depends_on:
       auth-db:
         condition: service_healthy
@@ -352,6 +360,10 @@ services:
       DB_HOST: helsinki-primary
       AUTH_DB_HOST: auth-db
       DB_PORT_OVERRIDE: 5432
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-me}
     depends_on:
       init:
         condition: service_completed_successfully
