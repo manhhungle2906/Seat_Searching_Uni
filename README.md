@@ -194,12 +194,22 @@ See `docs/DEMO_ACCOUNTS.md` for details.
 
 ---
 
-## 9. How to run
+## 9. Quick start
+
+**Requirements:** Git, Docker Engine 24+, Docker Compose v2. No Python, Node, or
+manual database setup is needed.
 
 ```bash
-cp .env.example .env      # fill in environment values on first setup
-docker compose up --build -d
+git clone <repository-url>
+cd <repository-name>
+docker compose up --build
 ```
+
+On the first launch, an `init` service waits for all 14 PostgreSQL instances,
+creates the application role, applies every migration, and loads the demo data
+automatically. The backend only starts after `init` succeeds. You can open the
+app as soon as the containers are up - no manual migration or seed command is
+required.
 
 - Frontend: http://localhost:8080
 - API / Swagger: http://localhost:8100/docs
@@ -209,6 +219,51 @@ docker compose up --build -d
   5542, 5544, 5546.
 
 Stop without losing data: `docker compose down`
+
+### Automatic initialization
+
+`init/Dockerfile` + `scripts/init-db.py` run once per fresh deployment:
+
+1. Wait until every primary and replica accepts connections.
+2. Create the `campusreserve` application role if missing.
+3. Apply SQL migrations in `database/migrations/`, recording each in a
+   `schema_migrations` table so they are never applied twice.
+4. Grant privileges to the application role on all tables and sequences.
+5. Seed demo data **only if the auth database has no users** - so restarts and
+   rebuilds never duplicate records or overwrite data you created.
+6. Wait for WAL replication to reach `streaming` on all three replicated pairs.
+
+Any failure prints an explicit `[init] ERROR` and stops the backend from
+starting. Sensible local defaults live in `.env.example`; a `.env` file is
+optional (create one only to override credentials or secrets).
+
+### Optional manual commands (troubleshooting only)
+
+```bash
+# Re-run initialization (safe; skips seeding if data already exists)
+docker compose run --rm init
+
+# Force-reset demo data (DELETES all users, reservations and requests)
+docker compose exec init python -c "from database.seeds.seed import seed_all; seed_all(force=True)"
+
+# Reset the entire deployment to a brand-new state (DELETES all Docker volumes)
+docker compose down -v && docker compose up --build
+```
+
+> **Warning:** `docker compose down -v` and `seed_all(force=True)` permanently
+> delete all data in the PostgreSQL volumes. Only use them when you want to
+> discard everything and start over.
+
+### Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| `init` keeps waiting for a database | `docker compose ps`; `docker compose logs <db-service>`; make sure no other process uses ports 5540-5559 |
+| `init` fails on a migration | `docker compose logs init` shows the exact migration and error; do not start the backend until it is fixed |
+| Empty dashboard or missing accounts | `docker compose logs init`; confirm `SELECT count(*) FROM users` on `db-shared-auth` is 124 |
+| Backend cannot connect to a campus | `docker compose logs backend`; verify `DB_PORT_OVERRIDE=5432` is set in Compose |
+| Port 8080 or 8100 already in use | Stop the conflicting service or change the host ports in `docker-compose.yml` |
+| Need fresh demo data | Run `docker compose down -v && docker compose up --build` (destroys all data) |
 
 ---
 

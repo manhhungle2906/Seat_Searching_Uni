@@ -9,7 +9,9 @@ name: campusreserve
 x-campus-primary: &campus-primary
   image: postgres:16-bookworm
   restart: unless-stopped
-  env_file: .env
+  env_file:
+    - path: .env
+      required: false
   environment:
     APP_DB_USER: ${APP_DB_USER}
     APP_DB_PASSWORD: ${APP_DB_PASSWORD}
@@ -27,7 +29,9 @@ x-campus-primary: &campus-primary
 x-campus-replica: &campus-replica
   image: postgres:16-bookworm
   restart: unless-stopped
-  env_file: .env
+  env_file:
+    - path: .env
+      required: false
   entrypoint: ["/usr/local/bin/replica-entrypoint.sh"]
   networks: [campusreserve]
   healthcheck:
@@ -274,7 +278,9 @@ services:
     image: postgres:16-bookworm
     container_name: db-shared-auth
     restart: unless-stopped
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
       POSTGRES_USER: ${POSTGRES_SUPERUSER}
       POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD}
@@ -290,19 +296,65 @@ services:
       timeout: 3s
       retries: 20
 
-  # ---------------- Application ----------------
-  backend:
-    build: ./backend
-    container_name: campusreserve-backend
-    restart: unless-stopped
-    env_file: .env
+  # ---------------- Automatic database initialization ----------------
+  init:
+    build:
+      context: .
+      dockerfile: init/Dockerfile
+    container_name: campusreserve-init
+    restart: "no"
+    env_file:
+      - path: .env
+        required: false
     environment:
-      DB_HOST: helsinki-primary
       AUTH_DB_HOST: auth-db
       DB_PORT_OVERRIDE: 5432
     depends_on:
       auth-db:
         condition: service_healthy
+      helsinki-primary:
+        condition: service_healthy
+      helsinki-replica:
+        condition: service_healthy
+      tampere-primary:
+        condition: service_healthy
+      tampere-replica:
+        condition: service_healthy
+      turku-primary:
+        condition: service_healthy
+      turku-replica:
+        condition: service_healthy
+      aalto-primary:
+        condition: service_healthy
+      jyvaskyla-primary:
+        condition: service_healthy
+      oulu-primary:
+        condition: service_healthy
+      lappeenranta-primary:
+        condition: service_healthy
+      vaasa-primary:
+        condition: service_healthy
+      joensuu-primary:
+        condition: service_healthy
+      rovaniemi-primary:
+        condition: service_healthy
+    networks: [campusreserve]
+
+  # ---------------- Application ----------------
+  backend:
+    build: ./backend
+    container_name: campusreserve-backend
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DB_HOST: helsinki-primary
+      AUTH_DB_HOST: auth-db
+      DB_PORT_OVERRIDE: 5432
+    depends_on:
+      init:
+        condition: service_completed_successfully
     ports: ["8100:8000"]
     networks: [campusreserve]
     healthcheck:
