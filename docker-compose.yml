@@ -34,6 +34,11 @@ x-campus-replica: &campus-replica
   env_file:
     - path: .env
       required: false
+  environment:
+    POSTGRES_USER: ${POSTGRES_SUPERUSER:-postgres}
+    POSTGRES_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
+    REPLICATION_USER: ${REPLICATION_USER:-replicator}
+    REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
   entrypoint: ["/usr/local/bin/replica-entrypoint.sh"]
   networks: [campusreserve]
   healthcheck:
@@ -53,6 +58,9 @@ services:
       POSTGRES_DB: campus_helsinki
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - helsinki_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -73,6 +81,9 @@ services:
       PRIMARY_PORT: 5432
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - helsinki_replica_data:/var/lib/postgresql/data
       - ./database/replication/replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
@@ -92,6 +103,9 @@ services:
       POSTGRES_DB: campus_tampere
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - tampere_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -112,6 +126,9 @@ services:
       PRIMARY_PORT: 5432
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - tampere_replica_data:/var/lib/postgresql/data
       - ./database/replication/replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
@@ -131,6 +148,9 @@ services:
       POSTGRES_DB: campus_turku
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - turku_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -151,6 +171,9 @@ services:
       PRIMARY_PORT: 5432
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - turku_replica_data:/var/lib/postgresql/data
       - ./database/replication/replica/entrypoint.sh:/usr/local/bin/replica-entrypoint.sh:ro
@@ -172,6 +195,9 @@ services:
       POSTGRES_DB: campus_aalto
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - aalto_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -188,6 +214,9 @@ services:
       POSTGRES_DB: campus_jyvaskyla
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - jyvaskyla_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -204,6 +233,9 @@ services:
       POSTGRES_DB: campus_oulu
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - oulu_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -220,6 +252,9 @@ services:
       POSTGRES_DB: campus_lappeenranta
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - lappeenranta_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -236,6 +271,9 @@ services:
       POSTGRES_DB: campus_vaasa
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - vaasa_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -252,6 +290,9 @@ services:
       POSTGRES_DB: campus_joensuu
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - joensuu_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
@@ -268,6 +309,9 @@ services:
       POSTGRES_DB: campus_rovaniemi
       REPLICATION_USER: ${REPLICATION_USER:-replicator}
       REPLICATION_PASSWORD: ${REPLICATION_PASSWORD:-replicator}
+      APP_DB_USER: ${APP_DB_USER:-campusreserve}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:-campusreserve}
+      POSTGRES_SUPERUSER_PASSWORD: ${POSTGRES_SUPERUSER_PASSWORD:-postgres}
     volumes:
       - rovaniemi_primary_data:/var/lib/postgresql/data
       - ./database/replication/primary/postgresql.conf:/etc/postgresql/campus/postgresql.conf:ro
