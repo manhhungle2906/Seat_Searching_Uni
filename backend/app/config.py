@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     # Host used for the database containers. "localhost" for a backend running
     # directly on the host; the compose service names are used inside Docker.
     db_host: str = "localhost"
-    auth_db_host: Optional[str] = None
+    auth_db_host: Optional[str] = "auth-db" if Path("/.dockerenv").exists() else None
     # When set (Docker network), every database listens on 5432.
     db_port_override: Optional[int] = None
     db_connect_timeout: int = 3
