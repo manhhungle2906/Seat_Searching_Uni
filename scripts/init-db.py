@@ -66,9 +66,9 @@ def ensure_role(host: str, port: int, database: str):
             text("SELECT 1 FROM pg_roles WHERE rolname = :u"), {"u": s.app_db_user}
         ).scalar()
         if not exists:
+            escaped = s.app_db_password.replace("'", "''")
             conn.execute(
-                text(f'CREATE ROLE "{s.app_db_user}" WITH LOGIN PASSWORD :pw'),
-                {"pw": s.app_db_password},
+                text(f'CREATE ROLE "{s.app_db_user}" WITH LOGIN PASSWORD \'{escaped}\'')
             )
             log.info("Created application role %s on %s", s.app_db_user, host)
     eng.dispose()
