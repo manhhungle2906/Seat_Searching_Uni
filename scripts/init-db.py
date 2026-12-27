@@ -134,11 +134,28 @@ def is_seeded() -> bool:
     return count > 0
 
 
+def report_counts():
+    """Print row counts across all databases for diagnostics."""
+    s = get_settings()
+    eng = engine_for(s.auth_db_host or "auth-db", 5432, s.auth_db_name)
+    with eng.connect() as conn:
+        log.info("auth.users=%s", conn.execute(text("SELECT count(*) FROM users")).scalar())
+    eng.dispose()
+    for c in CAMPUSES:
+        eng = engine_for(f"{c.key}-primary", 5432, c.database)
+        with eng.connect() as conn:
+            counts = {t: conn.execute(text(f"SELECT count(*) FROM {t}")).scalar()
+                      for t in ["resources", "reservations", "maintenance", "booking_requests", "schema_migrations"]}
+        eng.dispose()
+        log.info("%s: %s", c.key, counts)
+
+
 def main():
     s = get_settings()
     host = s.auth_db_host or "auth-db"
     port = 5432
 
+    check_only = "--check-only" in sys.argv
     log.info("Waiting for all PostgreSQL instances to become ready...")
     wait_for(host, port, s.auth_db_name, "shared auth DB", superuser=True)
     ensure_role(host, port, s.auth_db_name)
@@ -155,6 +172,11 @@ def main():
         grant_app_privileges(f"{c.key}-primary", port, c.database)
         if c.replicated:
             wait_for(f"{c.key}-replica", port, c.database, f"{c.key} replica", superuser=True)
+
+    if check_only:
+        report_counts()
+        log.info("Check complete")
+        return
 
     if is_seeded():
         log.info("Existing data detected - skipping demo seed (preserving user data)")
