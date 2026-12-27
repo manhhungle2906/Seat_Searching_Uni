@@ -10,6 +10,23 @@ the others.
 
 ---
 
+## Contents
+
+- [1. The problem](#1-the-problem)
+- [2. Overall architecture](#2-overall-architecture)
+- [3. Horizontal partitioning](#3-horizontal-partitioning)
+- [4. Consistency and double-booking prevention](#4-consistency-and-double-booking-prevention)
+- [5. Replication](#5-replication)
+- [6. Authorisation (RBAC)](#6-authorisation-rbac)
+- [7. The lecture-room request workflow](#7-the-lecture-room-request-workflow)
+- [8. Sample data](#8-sample-data)
+- [9. Quick start](#9-quick-start)
+- [10. Testing](#10-testing)
+- [11. Source layout](#11-source-layout)
+- [12. Limitations and future work](#12-limitations-and-future-work)
+
+---
+
 ## 1. The problem
 
 A university network has many campuses, each with lecture halls, study rooms,
@@ -28,11 +45,11 @@ meeting rooms and equipment. The questions this project answers:
 
 The system runs **14 database containers**:
 
-| Component | Count | Purpose |
-|---|---|---|
-| Campus primary database | 10 | One database `campus_<key>` per campus, holding that campus's data |
-| Streaming replica | 3 | WAL copy for Helsinki, Tampere, Turku (hot standby, read-only) |
-| Shared auth database | 1 | `campusreserve_auth`: accounts, password hashes, roles (shared) |
+| Component               | Count | Purpose                                                            |
+| ----------------------- | ----- | ------------------------------------------------------------------ |
+| Campus primary database | 10    | One database `campus_<key>` per campus, holding that campus's data |
+| Streaming replica       | 3     | WAL copy for Helsinki, Tampere, Turku (hot standby, read-only)     |
+| Shared auth database    | 1     | `campusreserve_auth`: accounts, password hashes, roles (shared)    |
 
 On top of that: a FastAPI backend, a React frontend, and nginx serving the frontend
 and proxying `/api`.
@@ -132,12 +149,12 @@ layer (quorum) risks **split-brain**. There is a detailed runbook in
 
 Central authentication (JWT), authorisation enforced per endpoint.
 
-| Role | Permissions |
-|---|---|
-| **Student** | Search every campus, book ordinary rooms, cancel own bookings |
-| **Lecturer** | Student actions + submit lecture-room requests |
-| **Scheduling team** | Review requests on every campus; may book lecture halls directly |
-| **Campus admin** | Manage rooms and maintenance on the home campus; create lecturer/scheduler staff there |
+| Role                | Permissions                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| **Student**         | Search every campus, book ordinary rooms, cancel own bookings                          |
+| **Lecturer**        | Student actions + submit lecture-room requests                                         |
+| **Scheduling team** | Review requests on every campus; may book lecture halls directly                       |
+| **Campus admin**    | Manage rooms and maintenance on the home campus; create lecturer/scheduler staff there |
 
 Three security principles worth calling out:
 
@@ -183,12 +200,12 @@ lecture requests are created only by lecturers and only on weekdays.
 
 Demo accounts (shared password `demo1234`):
 
-| Role | Email | Campus |
-|---|---|---|
-| Student | `student@campus.ac.fi` | Helsinki |
-| Lecturer | `lecturer@campus.ac.fi` | Helsinki |
-| Scheduler | `scheduler@campus.ac.fi` | Tampere |
-| Admin | `admin@campus.ac.fi` | Helsinki |
+| Role      | Email                    | Campus   |
+| --------- | ------------------------ | -------- |
+| Student   | `student@campus.ac.fi`   | Helsinki |
+| Lecturer  | `lecturer@campus.ac.fi`  | Helsinki |
+| Scheduler | `scheduler@campus.ac.fi` | Tampere  |
+| Admin     | `admin@campus.ac.fi`     | Helsinki |
 
 See `docs/DEMO_ACCOUNTS.md` for details.
 
@@ -200,9 +217,10 @@ See `docs/DEMO_ACCOUNTS.md` for details.
 manual database setup is needed.
 
 ```bash
-git clone <repository-url>
-cd <repository-name>
-docker compose up --build
+git clone https://github.com/manhhungle2906/Seat_Searching_Uni.git
+cd Seat_Searching_Uni
+cp .env.example .env
+docker compose up --build -d
 ```
 
 On the first launch, an `init` service waits for all 14 PostgreSQL instances,
@@ -256,25 +274,25 @@ docker compose down -v && docker compose up --build
 
 ### Troubleshooting
 
-| Symptom | What to check |
-|---|---|
-| `init` keeps waiting for a database | `docker compose ps`; `docker compose logs <db-service>`; make sure no other process uses ports 5540-5559 |
-| `init` fails on a migration | `docker compose logs init` shows the exact migration and error; do not start the backend until it is fixed |
-| Empty dashboard or missing accounts | `docker compose logs init`; confirm `SELECT count(*) FROM users` on `db-shared-auth` is 124 |
-| Backend cannot connect to a campus | `docker compose logs backend`; verify `DB_PORT_OVERRIDE=5432` is set in Compose |
-| Port 8080 or 8100 already in use | Stop the conflicting service or change the host ports in `docker-compose.yml` |
-| Need fresh demo data | Run `docker compose down -v && docker compose up --build` (destroys all data) |
+| Symptom                             | What to check                                                                                              |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `init` keeps waiting for a database | `docker compose ps`; `docker compose logs <db-service>`; make sure no other process uses ports 5540-5559   |
+| `init` fails on a migration         | `docker compose logs init` shows the exact migration and error; do not start the backend until it is fixed |
+| Empty dashboard or missing accounts | `docker compose logs init`; confirm `SELECT count(*) FROM users` on `db-shared-auth` is 124                |
+| Backend cannot connect to a campus  | `docker compose logs backend`; verify `DB_PORT_OVERRIDE=5432` is set in Compose                            |
+| Port 8080 or 8100 already in use    | Stop the conflicting service or change the host ports in `docker-compose.yml`                              |
+| Need fresh demo data                | Run `docker compose down -v && docker compose up --build` (destroys all data)                              |
 
 ---
 
 ## 10. Testing
 
-| Command | What it proves |
-|---|---|
-| `cd backend && .venv/bin/pytest -q` | 32 API tests: auth, RBAC, privilege-escalation guard, partitioning, search, booking, conflicts, capacity, timetable, priority, maintenance, replication |
-| `python3 scripts/api-e2e.py` | 27 end-to-end checks against the running stack |
-| `python3 scripts/api-concurrency.py` | 6 parallel bookings -> exactly 1 success |
-| `./scripts/verify-replication.sh` | WAL streaming and an inserted row reaching the replica |
+| Command                              | What it proves                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cd backend && .venv/bin/pytest -q`  | 32 API tests: auth, RBAC, privilege-escalation guard, partitioning, search, booking, conflicts, capacity, timetable, priority, maintenance, replication |
+| `python3 scripts/api-e2e.py`         | 27 end-to-end checks against the running stack                                                                                                          |
+| `python3 scripts/api-concurrency.py` | 6 parallel bookings -> exactly 1 success                                                                                                                |
+| `./scripts/verify-replication.sh`    | WAL streaming and an inserted row reaching the replica                                                                                                  |
 
 Latest run on this version: **pytest 32 passed**, e2e **ALL PASSED**, concurrency
 **1 success / 5 conflicts**, replication **streaming/async** on all 3 pairs.
@@ -303,3 +321,4 @@ docker-compose.yml
 - Cross-campus search has no global transaction - reasonable, since each
   reservation belongs to exactly one campus.
 - The admin UI only manages the admin's own campus by design (RBAC).
+
