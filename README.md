@@ -171,7 +171,7 @@ that explicitly rather than overclaiming.
 
 ## 8. Sample data
 
-`database/seeds/seed.py` regenerates the whole dataset:
+`database/seeds/seed.py` generates the initial dataset once on first startup:
 
 - **124 accounts**: 4 demo accounts (one per role) + 120 random students/lecturers.
 - Per campus: **9 resources**, **110 reservations**, **12 maintenance records**,
